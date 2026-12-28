@@ -1,0 +1,7 @@
+-- TODO: implement transaction-safe/idempotent MERGE patterns after target keys,
+-- SCD2 change detection, delete semantics and Redshift SQL support are validated.
+-- Required invariants:
+-- 1. One current dim_customer row per customer_id.
+-- 2. One fact_order_items row per order_item_id (or documented version key).
+-- 3. One fact_payments row per payment_id (or documented version key).
+-- 4. A batch is marked SUCCEEDED only after every merge and reconciliation passes.

@@ -1,0 +1,10 @@
+{
+  "ProjectName": "ecommerce-platform",
+  "Environment": "dev",
+  "VpcCidr": "10.40.0.0/16",
+  "PrivateSubnetACidr": "10.40.1.0/24",
+  "PrivateSubnetBCidr": "10.40.2.0/24",
+  "DataBucketName": "REPLACE-WITH-GLOBALLY-UNIQUE-BUCKET-NAME",
+  "LogRetentionDays": "14",
+  "RedshiftDatabaseName": "ecommerce"
+}

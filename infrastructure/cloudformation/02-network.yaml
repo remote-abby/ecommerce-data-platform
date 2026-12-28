@@ -1,0 +1,15 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'SCAFFOLD ONLY — 02-network for the E-commerce Analytics Data Platform. Complete and validate before deployment.'
+Parameters:
+  ProjectName:
+    Type: String
+    Default: ecommerce-platform
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues: [dev, test, prod]
+Resources: {}
+Outputs:
+  ScaffoldStatus:
+    Description: This template is a placeholder and does not create infrastructure.
+    Value: NOT_DEPLOYABLE
