@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: 'SCAFFOLD ONLY — 01-kms for the E-commerce Analytics Data Platform. Complete and validate before deployment.'
+Description: 'KMS data-encryption key for the E-commerce Analytics Data Platform.'
 Parameters:
   ProjectName:
     Type: String
@@ -8,8 +8,29 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, test, prod]
-Resources: {}
-Outputs:
-  ScaffoldStatus:
-    Description: This template is a placeholder and does not create infrastructure.
-    Value: NOT_DEPLOYABLE
+Resources:
+  DataKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub '${ProjectName} ${Environment} data-encryption key'
+      KeySpec: SYMMETRIC_DEFAULT
+      KeyUsage: ENCRYPT_DECRYPT
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnableAccountIAMPermissions
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action: 'kms:*'
+            Resource: '*'
+
+  DataKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: !Sub 'alias/${ProjectName}-${Environment}-data'
+      TargetKeyId: !Ref DataKey
+
