@@ -8,8 +8,79 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, test, prod]
-Resources: {}
-Outputs:
-  ScaffoldStatus:
-    Description: This template is a placeholder and does not create infrastructure.
-    Value: NOT_DEPLOYABLE
+  DatabaseName:
+    Type: String
+    Default: ecommerce
+  AdminUsername:
+    Type: String
+    Default: ecom_admin
+  DataLakeKmsKeyArn:
+    Type: String
+    AllowedPattern: '^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:[0-9]{12}:key/[A-Za-z0-9-]+$'
+  RedshiftS3AccessRoleArn:
+    Type: String
+    AllowedPattern: '^arn:(aws|aws-us-gov|aws-cn):iam::[0-9]{12}:role/.+$'
+  PrivateSubnet1Id:
+    Type: AWS::EC2::Subnet::Id
+  PrivateSubnet2Id:
+    Type: AWS::EC2::Subnet::Id
+  RedshiftSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+  MaxCapacity:
+    Type: Number
+    Default: 8
+    AllowedValues: [8, 16, 24, 32, 48, 64]
+  FinalSnapshotName:
+    Type: String
+    Default: ''
+    AllowedPAttern: '^$|^[a-z][a-z0-9]*(-[a-z0-9]+)*$'
+Conditions:
+  CreateFinalSnapshot: !Not [!Equals [!Ref FinalSnapshotName, '']]
+Resources: 
+  RedshiftNamespace:
+    Type: AWS::RedshiftSeverless::Namespace
+    Properties:
+      NamespaceName: !Sub '${ProjectName}-${Environment}-ns'
+      DbName: !Ref DatabaseName
+      AdminUsename: !Ref AdminUsername
+      ManageAdminPassword: true
+      KmsKeyId: !Ref DataLakeKmsKeyArn
+      IamRoles:
+        - !Ref RedshiftS3AccessRoleArn
+      DefaultIamRoleArn: !Ref RedshiftS3AccessRoleArn
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-namespace'
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+      FinalSnapshotName: !If [CreateFinalSnapshot, !Ref FinalSnapshotName, !Ref 'AWS::NoValue']
+      FinalSnapshotRetentionPeriod: !If [CreateFinalSnapshot, 1, !Ref 'AWS::NoValue']
+
+  RedshiftWorkgroup:
+    Type: AWS::RedshiftServerless::Workgroup
+    DependsOn: RedshiftNamespace
+    Properties:
+      WorkgroupName: !Sub '${ProjectName}-${Environment}-wg'
+      NamespaceName: !Ref RedshiftNamespace
+      BaseCapacity: 4
+      Port: 5439
+      PubliclyAccessible: false
+      EnhancedVpcRouting: false
+      SubnetIds:
+        - !Ref PrivateSubnet1Id
+        - !Ref PrivateSubnet2Id
+      SecurityGroupIds:
+        - !Ref RedshiftSecurityGroupId
+      ConfigParameters:
+        - parameterName: require_sst
+        - ParameterVslue: 'true'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-workgroup'
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+  
