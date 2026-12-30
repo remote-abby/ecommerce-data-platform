@@ -8,8 +8,83 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, test, prod]
-Resources: {}
-Outputs:
-  ScaffoldStatus:
-    Description: This template is a placeholder and does not create infrastructure.
-    Value: NOT_DEPLOYABLE
+  DataLakeKmsKeyArn:
+    Type: String
+    AllowedPattern: '^arn:(aws|aws-us-gov|aws-cn):kms:[a-z0-9-]+:[0-9]{12}:key/[A-Za-z0-9-]+$'
+Resources:
+  DataLAkeBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub 'ecom-${Environment}-${AWS::AccountId}-${AWS::Region}-data'
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyId: !Ref DataLakeKmsKeyArn
+            BucketKeyEnabled: true
+
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireTemporaryObjects
+            Status: Enabled
+            Filter:
+              Prefix: temp/
+            ExpirationInDays: 7
+      Tags:
+        - Key: Name
+          Value: !Sub 'ecom-${Environment}-data'
+        - Key: Project
+          Value: !Ref ProjectName
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: DataClassification
+          Value: Confidential
+  DataLakeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataLakeBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt DataLAkeBucket.Arn
+              - !Sub '${DataLakeBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+          - Sid: DenyExplicitNonKmsEncryption
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${DataLakeBucket.Arn}/*'
+            Condition:
+              Null:
+                s3:x-amz-server-side-encryption: false
+              StringNotEquals:
+                s3:x-amz-server-side-encryption: aws:kms
+          - Sid: DenyExplicitWrongKmsKey
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub '${DataLakeBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                s3:x-amz-server-side-encryption: aws:kms
+              StringNotEquals:
+                s3:x-amz-server-side-encryption-aws-kms-key-id: !Ref DataLakeKmsKeyArn
