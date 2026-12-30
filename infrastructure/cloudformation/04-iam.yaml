@@ -8,8 +8,175 @@ Parameters:
     Type: String
     Default: dev
     AllowedValues: [dev, test, prod]
-Resources: {}
-Outputs:
-  ScaffoldStatus:
-    Description: This template is a placeholder and does not create infrastructure.
-    Value: NOT_DEPLOYABLE
+  DataLakeBucketArn:
+    Type: String
+  DataLakeKmsKeyArn:
+    Type: String
+  GlueCataLogDatabaseName:
+    Type: String
+  
+Resources: 
+  GlueExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}-glue-execution-role'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowGlueServiceToAssumeRole
+            Effect: Allow
+            Principal:
+              Service: glue.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: !Sub '${ProjectName}-${Environment}-glue-runtime-policy'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ListApprovedDatalakePrefixes
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Ref DataLakeBucketArn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - raw
+                      - raw/*
+                      - silver
+                      - silver/*
+                      - gold
+                      - gold/*
+                      - quarantine
+                      - quarantine/*
+                      - scripts
+                      - scripts/*
+                      - temp
+                      - temp/*
+                      - audit
+                      - audit/*
+              - Sid: GetDataLakeBucketLocation
+                Effect: Allow
+                Action: 
+                  - s3:GetBucketLocation
+                Resource: !Ref DataLakeBucketArn
+              - Sid: ReadAndWriteSourceAndPipelineObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource:
+                  - !Sub '${DataLakeBucketAen}/quarantine/*'
+                  - !Sub '${DataLakeBucketAen}/raw/*'
+                  - !Sub '${DataLakeBucketAen}/silver/*'
+                  - !Sub '${DataLakeBucketAen}/gold/*'
+                  - !Sub '${DataLakeBucketAen}/temp/*'
+                  - !Sub '${DataLakeBucketAen}/audit/manifest/*'
+              - Sid: CleanTemporaryStagingObjects
+                Effect: Allow
+                Action:
+                  - s3:DeleteObjects
+                Resource:
+                  - !Sub '${DataLakeBucketAen}/temp/*'
+              - Sid: UseDataLAkeKmsKeyThroughS3
+                Effect: Allow
+                Action:
+                  - kms:Decrypt
+                  - kms:GenerateDataKey
+                  - kms:DescribeKey
+                Resouce: !Ref DataLakeKmsKeyArn
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub 's3.${AWS::Region}.${AWS::URLSuffix}'
+              - Sid: WriteGlueJobLogs
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub 'arn.${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws-glue/*:*'
+              - Sid: ManageGlueJobNetworkInterfaces
+                Effect: Allow
+                Action:
+                  - ec2:CreateNetworkInterface
+                  - ec2:DeleteNetworkInterface
+                  - ec2:DescribeNetworkInterface
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeSecurityGroups
+                  - ec2:DescribeRouteTables
+                  - ec2:DescribeVpcEndpoints
+                  - ec2:DescribeAvailabilityZones
+                Resources: '*'
+              - Sid: ReadAndUpdateGlueCatalog
+                Effect: Allow
+                Action:
+                  - glue:GetDatabase
+                  - glue:GetTable
+                  - glue:GetTables
+                  - glue:GetPartitions
+                  - glue:BatchCreatePartition
+                  - glue:CreateTable
+                  - glue:UpdateTable
+                Resources:
+                  - !Sub 'arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:catalog'
+                  - !Sub 'arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:database/${GlueCatalogDatabaseName}'
+                  - !Sub 'arn:${AWS::Partition}:glue:${AWS::Region}:${AWS::AccountId}:table/#{GlueCatalogDatabaseName}/*'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-glue-execution-role'
+        - Key: Project
+          Value: ProjectName
+        - Key: Environment
+          Value: Environment
+
+  RedshiftS3AccessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub '${ProjectName}-${Environment}=redshift-s3-role'
+      AssumePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowRedshiftServiceToAssumeRole
+            Effect: Allow
+            Principal:
+              Service:
+                - redshift.amazonaws.com
+                - redshift-serverless.amazon.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: !Sub '${ProjectName}-${Environment}-redshift-s3-read-policy'
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Sid: ListOnlyTemporaryStagingPrefix
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Ref DataLakeBucketArn
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - temp
+                      - temp/*
+              - Sid: ReadOnlyTemporaryStagingObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource: !Sub '${DataLakeBucketArn}/temp/*'
+              - Sid: DecryptTemporaryStagingObjectsThroughS3
+                Effect: Allow
+                Action:
+                  - kms:Decrypt
+                  - kms:DescribeKey
+                Resource: !Ref DataLakeKmsKeyArn
+                Condition:
+                  StringEquals:
+                    kms:ViaService : !Sub 's3.${AWS::Region}.${AWS::URLSuffix}'
+      Tags:
+        - Key: Name
+          Value: !Sub '${ProjectName}-${Environment}-redshift-s3-role'
+        - Key: Project
+          Value: ProjectName
+        - Key: Environment
+          Value: Environment
